@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RakshaMesh V4 — Laptop Mesh Dashboard (v6)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <style>
+    :root {
+      color-scheme: light;
+    }
+    body {
+      background: #f4f6f9;
+      color: #0f172a;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #map {
+      width: 100%;
+      height: 100%;
+      min-height: 430px;
+      background: #e2e8f0;
+      border-radius: 0.75rem;
+      z-index: 1;
+    }
+    .tab-btn.active {
+      background: #0f172a;
+      color: #ffffff;
+    }
+    .pulse-ring {
+      animation: sosPulse 1.4s infinite;
+    }
+    @keyframes sosPulse {
+      0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); }
+      70% { box-shadow: 0 0 0 12px rgba(220, 38, 38, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- TOP HEADER -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-[1600px] mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-slate-900 text-white flex items-center justify-center font-bold text-sm tracking-tight">RM4</div>
+        <div>
+          <h1 class="text-base font-bold leading-tight text-slate-900">RakshaMesh V4 — Laptop Command Dashboard</h1>
+          <p class="text-[11px] text-slate-500">Web Serial 115200 · Plain-Text Firmware Bridge · v6 (Tile Switcher + No-Block Fix)</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="connBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-300">
+          <span id="connDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span id="connText">Disconnected</span>
+        </span>
+        <button id="btnConnectSerial" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition">
+          Connect USB Serial (115200)
+        </button>
+        <button id="btnRefreshStatus" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition">
+          STATUS
+        </button>
+        <button id="btnSetGw" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition">
+          Set GW Loc
+        </button>
+        <button id="btnClearData" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold border border-rose-200 transition">
+          Clear Data
+        </button>
+      </div>
+    </div>
+
+    <!-- NAV TABS -->
+    <div class="max-w-[1600px] mx-auto px-4 pb-2 flex flex-wrap gap-1.5">
+      <button data-tab="overview" class="tab-btn active px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition">Overview &amp; Chat</button>
+      <button data-tab="map" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition">Live Map / Radar</button>
+      <button data-tab="nodes" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition">Nodes &amp; Telemetry</button>
+      <button data-tab="packets" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition">Packet Inspector</button>
+      <button data-tab="contacts" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition">Contacts &amp; Keys</button>
+      <button data-tab="diag" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition">Diagnostics &amp; Spec</button>
+    </div>
+  </header>
+
+  <!-- SERIAL UNSUPPORTED BANNER -->
+  <div id="noSerialBanner" class="hidden bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2 text-xs">
+    <div class="max-w-[1600px] mx-auto">
+      Web Serial API is not supported in this browser. Open this file in Chrome or Edge on desktop (or use <code>http://localhost:8080</code>).
+    </div>
+  </div>
+
+  <!-- ACTIVE SOS BANNER CONTAINER -->
+  <div id="sosBannerWrap" class="hidden max-w-[1600px] w-full mx-auto px-4 pt-3"></div>
+
+  <!-- MAIN CONTENT -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 py-4 space-y-4">
+    <!-- KPI ROW -->
+    <section class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+      <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm">
+        <div class="text-[11px] text-slate-500 font-medium">Nodes Online</div>
+        <div id="kpiOnline" class="text-xl font-bold text-emerald-600 mt-0.5">0</div>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm">
+        <div class="text-[11px] text-slate-500 font-medium">Active SOS</div>
+        <div id="kpiSos" class="text-xl font-bold text-rose-600 mt-0.5">0</div>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm">
+        <div class="text-[11px] text-slate-500 font-medium">RX Packets</div>
+        <div id="kpiRx" class="text-xl font-bold text-slate-900 mt-0.5">0</div>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm">
+        <div class="text-[11px] text-slate-500 font-medium">TX Packets</div>
+        <div id="kpiTx" class="text-xl font-bold text-blue-600 mt-0.5">0</div>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm">
+        <div class="text-[11px] text-slate-500 font-medium">Relayed (FWD)</div>
+        <div id="kpiFwd" class="text-xl font-bold text-indigo-600 mt-0.5">0</div>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm">
+        <div class="text-[11px] text-slate-500 font-medium">Spreading Factor</div>
+        <div id="kpiSf" class="text-xl font-bold text-slate-900 mt-0.5">SF9</div>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm">
+        <div class="text-[11px] text-slate-500 font-medium">Last RSSI / SNR</div>
+        <div id="kpiSignal" class="text-base font-bold text-slate-900 mt-1">-- / --</div>
+      </div>
+    </section>
+
+    <!-- TAB: OVERVIEW & CHAT -->
+    <section id="tab-overview" class="tab-panel grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- LEFT SIDEBAR: NODES -->
+      <div class="lg:col-span-3 bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col max-h-[600px]">
+        <div class="p-3 border-b border-slate-100 flex items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-slate-900">Mesh Nodes</h2>
+          <select id="offlineTimeoutSelect" class="text-[11px] border border-slate-200 rounded-md px-1.5 py-0.5 bg-slate-50 text-slate-700" title="Inactivity timeout before marking a node OFFLINE">
+            <option value="60000">Timeout: 60s (Test)</option>
+            <option value="180000">Timeout: 3 min</option>
+            <option value="360000" selected>Timeout: 6 min</option>
+            <option value="900000">Timeout: 15 min</option>
+          </select>
+        </div>
+        <div id="sidebarNodes" class="p-2 space-y-1.5 overflow-y-auto flex-1"></div>
+      </div>
+
+      <!-- RIGHT: MESSAGING -->
+      <div class="lg:col-span-9 bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col max-h-[600px]">
+        <div class="p-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <label for="chatTargetSelect" class="text-xs font-semibold text-slate-600">Chat:</label>
+            <select id="chatTargetSelect" class="text-xs border border-slate-300 rounded-lg px-2 py-1 bg-white font-semibold text-slate-800"></select>
+            <div id="chatPills" class="flex flex-wrap gap-1"></div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="btnPingSelected" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 border border-slate-200">PING</button>
+            <button id="btnResetCtrSelected" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-xs font-semibold text-amber-800 border border-amber-200">Reset Ctr</button>
+            <button id="btnSendSos" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-semibold text-white">SOS</button>
+            <button id="btnSendStop" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 text-xs font-semibold text-white">STOP</button>
+          </div>
+        </div>
+
+        <div id="chatHistory" class="flex-1 p-3 overflow-y-auto space-y-2 bg-slate-50/70 min-h-[260px]"></div>
+
+        <!-- CANNED & COMPOSER -->
+        <div class="p-3 border-t border-slate-200 space-y-2 bg-white rounded-b-xl">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[11px] font-semibold text-slate-500 mr-1">Canned:</span>
+            <button data-canned="0" class="canned-btn px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-700">0: need water</button>
+            <button data-canned="1" class="canned-btn px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-700">1: injured</button>
+            <button data-canned="2" class="canned-btn px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-700">2: safe</button>
+            <button data-canned="3" class="canned-btn px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-700">3: coming</button>
+          </div>
+          <div class="flex gap-2">
+            <input id="msgInput" type="text" maxlength="80" placeholder="Type encrypted message (max 80 chars)..." class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <button id="btnSendMsg" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Send</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB: LIVE MAP / RADAR -->
+    <section id="tab-map" class="tab-panel hidden bg-white border border-slate-200 rounded-xl shadow-sm p-3 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <h2 class="text-sm font-bold text-slate-900">Tactical Node Map</h2>
+          <span id="mapStatusNote" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">Initializing...</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <select id="tileSourceSelect" class="text-xs border border-slate-300 rounded-lg px-2 py-1 bg-white font-semibold text-slate-700" title="Switch map tile provider">
+            <option value="maptiler_streets" selected>MapTiler Streets (API)</option>
+            <option value="maptiler_satellite">MapTiler Satellite</option>
+            <option value="maptiler_topo">MapTiler Outdoor / Terrain</option>
+            <option value="osm">OpenStreetMap (No API Key)</option>
+            <option value="carto_voyager">CARTO Voyager</option>
+            <option value="esri_street">Esri Street Map</option>
+            <option value="esri_sat">Esri Satellite</option>
+            <option value="carto_light">CARTO Light</option>
+            <option value="opentopo">OpenTopoMap</option>
+          </select>
+          <button id="btnViewLeaflet" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-900 text-white">Leaflet Map</button>
+          <button id="btnViewRadar" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">Offline Radar</button>
+          <button id="btnLocateMe" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">My Location</button>
+          <button id="btnFitMap" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">Fit Nodes</button>
+          <button id="btnMapFullscreen" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">Full Screen</button>
+        </div>
+      </div>
+
+      <div id="leafletWrap" class="w-full h-[480px] rounded-xl border border-slate-200 overflow-hidden relative bg-slate-100">
+        <div id="map"></div>
+      </div>
+
+      <div id="radarWrap" class="hidden w-full h-[480px] rounded-xl border border-slate-200 bg-slate-950 flex items-center justify-center relative overflow-hidden">
+        <svg id="radarSvg" viewBox="-260 -260 520 520" class="w-full h-full max-w-[520px]"></svg>
+      </div>
+    </section>
+
+    <!-- TAB: NODES & TELEMETRY -->
+    <section id="tab-nodes" class="tab-panel hidden">
+      <div id="nodesGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"></div>
+    </section>
+
+    <!-- TAB: PACKET INSPECTOR -->
+    <section id="tab-packets" class="tab-panel hidden bg-white border border-slate-200 rounded-xl shadow-sm p-3 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-sm font-bold text-slate-900">Live Packet &amp; Serial Inspector</h2>
+        <div id="pktFilterBar" class="flex flex-wrap gap-1">
+          <button data-filter="ALL" class="pkt-filter px-2 py-1 rounded-md text-[11px] font-semibold bg-slate-900 text-white">ALL</button>
+          <button data-filter="TEXT" class="pkt-filter px-2 py-1 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700">TEXT</button>
+          <button data-filter="CANNED" class="pkt-filter px-2 py-1 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700">CANNED</button>
+          <button data-filter="SOS" class="pkt-filter px-2 py-1 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700">SOS</button>
+          <button data-filter="BEACON" class="pkt-filter px-2 py-1 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700">BEACON</button>
+          <button data-filter="ACK" class="pkt-filter px-2 py-1 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700">ACK</button>
+          <button data-filter="RELAY" class="pkt-filter px-2 py-1 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700">RELAY</button>
+          <button data-filter="RAW" class="pkt-filter px-2 py-1 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700">RAW</button>
+        </div>
+      </div>
+      <div class="overflow-x-auto max-h-[480px] overflow-y-auto border border-slate-200 rounded-lg">
+        <table class="w-full text-xs text-left">
+          <thead class="bg-slate-50 text-slate-600 sticky top-0 border-b border-slate-200">
+            <tr>
+              <th class="px-3 py-2">Time</th>
+              <th class="px-3 py-2">Type</th>
+              <th class="px-3 py-2">Node</th>
+              <th class="px-3 py-2">RSSI/SNR</th>
+              <th class="px-3 py-2">Details</th>
+            </tr>
+          </thead>
+          <tbody id="pktTableBody" class="divide-y divide-slate-100 mono text-[11px]"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB: CONTACTS & KEYS -->
+    <section id="tab-contacts" class="tab-panel hidden bg-white border border-slate-200 rounded-xl shadow-sm p-4 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">Contacts &amp; PBKDF2-HMAC-SHA256 Pairing</h2>
+          <p class="text-xs text-slate-500">Passkeys are sent straight to the ESP32 via <code class="mono">ADDCONTACT</code> and never stored in browser localStorage.</p>
+        </div>
+        <button id="btnRefreshContacts" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 border border-slate-200">Sync CONTACTS</button>
+      </div>
+
+      <form id="addContactForm" class="grid grid-cols-1 sm:grid-cols-5 gap-2 items-end bg-slate-50 p-3 rounded-xl border border-slate-200">
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Node Addr (2-65534)</label>
+          <input id="cAddr" type="number" min="2" max="65534" required placeholder="12" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Name</label>
+          <input id="cName" type="text" maxlength="12" required placeholder="node12" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Passkey (10+ chars)</label>
+          <input id="cPass" type="password" minlength="10" required placeholder="RAKSHA2026GW" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Emergency (SOS)</label>
+          <select id="cEmerg" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+            <option value="0">0 — Normal</option>
+            <option value="1">1 — Emergency</option>
+          </select>
+        </div>
+        <button type="submit" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Add Contact</button>
+      </form>
+
+      <div id="contactsList" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden"></div>
+    </section>
+
+    <!-- TAB: DIAGNOSTICS & SPEC -->
+    <section id="tab-diag" class="tab-panel hidden grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="bg-white border border-slate-200 rounded-xl shadow-sm p-4 space-y-3">
+        <h2 class="text-sm font-bold text-slate-900">Hardware Diagnostics &amp; Serial Console</h2>
+        <div class="flex flex-wrap gap-1.5">
+          <button data-cmd="STATUS" class="cmd-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold border border-slate-200">STATUS</button>
+          <button data-cmd="CONTACTS" class="cmd-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold border border-slate-200">CONTACTS</button>
+          <button data-cmd="I2C" class="cmd-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold border border-slate-200">I2C</button>
+          <button data-cmd="OLED" class="cmd-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold border border-slate-200">OLED</button>
+          <button data-cmd="BEACON" class="cmd-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold border border-slate-200">BEACON</button>
+          <button data-cmd="HELP" class="cmd-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold border border-slate-200">HELP</button>
+          <select id="sfSelect" class="border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white font-semibold">
+            <option value="7">SF 7</option>
+            <option value="9" selected>SF 9</option>
+            <option value="10">SF 10</option>
+            <option value="12">SF 12</option>
+          </select>
+          <button id="btnSetSf" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-xs font-semibold">Set SF</button>
+        </div>
+        <div class="flex gap-2">
+          <input id="rawCmdInput" type="text" placeholder="Send raw serial command (e.g., MSG 12 hello)" class="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-xs mono" />
+          <button id="btnSendRaw" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold">Send</button>
+        </div>
+        <pre id="serialConsole" class="bg-slate-950 text-emerald-300 p-3 rounded-lg text-[11px] mono h-64 overflow-y-auto whitespace-pre-wrap"></pre>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-xl shadow-sm p-4 space-y-2 text-xs text-slate-700">
+        <h2 class="text-sm font-bold text-slate-900">RakshaMesh V4 Protocol Summary</h2>
+        <ul class="list-disc pl-5 space-y-1">
+          <li><strong>Frequency / Radio:</strong> SX1278 433.0 MHz, BW 125 kHz, CR 4/5, Sync Word <code class="mono">0x12</code>, Preamble <code class="mono">8</code> (normal &amp; SOS).</li>
+          <li><strong>Security:</strong> PBKDF2-HMAC-SHA256 (5000 iters) pairwise key, AES-128-GCM (8-byte tag), HMAC-SHA256 NET tag (4 bytes), strict replay counters.</li>
+          <li><strong>Gateway Serial (115200):</strong> Plain-text lines parsed automatically for <code class="mono">TEXT</code>, <code class="mono">CANNED</code>, <code class="mono">PING</code>, <code class="mono">ACK</code>, <code class="mono">SOS</code>, <code class="mono">BEACON</code>, <code class="mono">RELAY</code>, <code class="mono">STATUS</code>, and <code class="mono">CONTACTS</code>.</li>
+          <li><strong>Offline Detection:</strong> New nodes default to <code class="mono">OFFLINE</code> until heard over LoRa/Serial, and automatically revert to <code class="mono">OFFLINE</code> after the configured inactivity timeout.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <!-- SET GATEWAY LOCATION MODAL -->
+  <div id="gwModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-4 space-y-3">
+      <h3 class="text-sm font-bold text-slate-900">Set Gateway (Node 1) Location</h3>
+      <p class="text-xs text-slate-500">Anchors the Leaflet map &amp; Offline Radar when the Gateway has no GPS module.</p>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Latitude</label>
+          <input id="gwLatInput" type="number" step="any" placeholder="17.4947" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Longitude</label>
+          <input id="gwLngInput" type="number" step="any" placeholder="78.3996" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
+        </div>
+      </div>
+      <div class="flex flex-wrap justify-between gap-2 pt-1">
+        <button id="btnUseBrowserGeo" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700">Use Browser GPS</button>
+        <div class="flex gap-1.5">
+          <button id="btnCancelGw" class="px-3 py-1.5 rounded-lg bg-slate-100 text-xs font-semibold text-slate-700">Cancel</button>
+          <button id="btnSaveGw" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = 'rakshamesh_v4_dash_v6';
+      const CANNED_TEXT = ['need water', 'injured', 'safe', 'coming'];
+      let NODE_OFFLINE_MS = 360000;
+
+      let state = {
+        gatewayAddr: 1,
+        sf: 9,
+        rxCount: 0,
+        txCount: 0,
+        fwdCount: 0,
+        lastRssi: null,
+        lastSnr: null,
+        selectedChat: 'ALL',
+        nodes: [],
+        messages: [],
+        packets: [],
+        contacts: [],
+        unread: {}
+      };
+
+      let activeTab = 'overview';
+      let mapView = 'leaflet';
+      let pktFilter = 'ALL';
+      let map = null;
+      let markersLayer = null;
+      let linesLayer = null;
+      let serialPort = null;
+      let serialWriter = null;
+      let serialReader = null;
+      let keepReading = false;
+      let lineBuffer = '';
+      let tileFailed = false;
+      let activeTileLayer = null;
+      // MapTiler browser-side key. Restrict this key to the dashboard's allowed origins in MapTiler Cloud.
+      const MAPTILER_API_KEY = '293pAf1SjiJXdmKLtXs9';
+      const TILE_PROVIDERS = {
+        maptiler_streets: {
+          name: 'MapTiler Streets',
+          url: `https://api.maptiler.com/maps/streets-v2/{z}/{x}/{y}.png?key=${MAPTILER_API_KEY}`,
+          opts: { maxZoom: 20, tileSize: 256, attribution: '&copy; MapTiler &copy; OpenStreetMap contributors' }
+        },
+        maptiler_satellite: {
+          name: 'MapTiler Satellite',
+          url: `https://api.maptiler.com/maps/satellite/{z}/{x}/{y}.jpg?key=${MAPTILER_API_KEY}`,
+          opts: { maxZoom: 20, tileSize: 256, attribution: '&copy; MapTiler' }
+        },
+        maptiler_topo: {
+          name: 'MapTiler Outdoor / Terrain',
+          url: `https://api.maptiler.com/maps/outdoor-v2/{z}/{x}/{y}.png?key=${MAPTILER_API_KEY}`,
+          opts: { maxZoom: 20, tileSize: 256, attribution: '&copy; MapTiler &copy; OpenStreetMap contributors' }
+        },
+        carto_light: {
+          name: 'CARTO Light',
+          url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+          opts: { maxZoom: 20, subdomains: 'abcd', attribution: '&copy; OpenStreetMap &copy; CARTO' }
+        },
+        carto_voyager: {
+          name: 'CartoDB Voyager',
+          url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+          opts: { maxZoom: 20, subdomains: 'abcd', attribution: '&copy; OpenStreetMap &copy; CARTO' }
+        },
+        esri_street: {
+          name: 'Esri Street Map',
+          url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+          opts: { maxZoom: 19, attribution: 'Tiles &copy; Esri' }
+        },
+        esri_sat: {
+          name: 'Esri Satellite',
+          url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+          opts: { maxZoom: 19, attribution: 'Tiles &copy; Esri' }
+        },
+        osm: {
+          name: 'OpenStreetMap',
+          url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+          opts: { maxZoom: 19, subdomains: 'abc', attribution: '&copy; OpenStreetMap contributors' }
+        },
+        opentopo: {
+          name: 'OpenTopoMap',
+          url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+          opts: { maxZoom: 17, subdomains: 'abc', attribution: 'Map data &copy; OpenStreetMap contributors, SRTM | Map style &copy; OpenTopoMap' }
+        }
+      };
+
+      function setTileLayer(key) {
+        if (!map) return;
+        const p = TILE_PROVIDERS[key] || TILE_PROVIDERS.osm;
+        const note = document.getElementById('mapStatusNote');
+        if (activeTileLayer) {
+          map.removeLayer(activeTileLayer);
+          activeTileLayer = null;
+        }
+        tileFailed = false;
+        let errorCount = 0;
+        activeTileLayer = L.tileLayer(p.url, p.opts);
+        activeTileLayer.on('tileerror', () => {
+          errorCount++;
+          if (errorCount >= 3 && !tileFailed) {
+            tileFailed = true;
+            if (key === 'maptiler_streets' || key === 'maptiler_satellite' || key === 'maptiler_topo' || key === 'carto_voyager' || key === 'carto_light' || key === 'esri_street' || key === 'esri_sat') {
+              if (note) note.textContent = `${p.name} unavailable — switching to OpenStreetMap...`;
+              document.getElementById('tileSourceSelect').value = 'osm';
+              setTileLayer('osm');
+            } else if (note) {
+              note.textContent = `${p.name} tiles unavailable — select another map source or use Offline Radar`;
+            }
+          }
+        });
+        activeTileLayer.on('load', () => {
+          if (!tileFailed && note) note.textContent = `${p.name} Live`;
+        });
+        activeTileLayer.addTo(map);
+        const sel = document.getElementById('tileSourceSelect');
+        if (sel && sel.value !== key) sel.value = key;
+      }
+
+      // ==================== STORAGE ====================
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            state = Object.assign(state, parsed);
+          }
+        } catch (e) {}
+        if (!Array.isArray(state.nodes)) state.nodes = [];
+        if (!Array.isArray(state.messages)) state.messages = [];
+        if (!Array.isArray(state.packets)) state.packets = [];
+        if (!Array.isArray(state.contacts)) state.contacts = [];
+        if (!state.unread) state.unread = {};
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {}
+      }
+
+      function isValidCoord(lat, lng) {
+        return typeof lat === 'number' && typeof lng === 'number' &&
+               Number.isFinite(lat) && Number.isFinite(lng) &&
+               !(Math.abs(lat) < 0.0001 && Math.abs(lng) < 0.0001) &&
+               lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+      }
+
+      function ensureNode(addr) {
+        addr = Number(addr);
+        let node = state.nodes.find(n => n.addr === addr);
+        if (!node) {
+          node = {
+            addr,
+            name: addr === state.gatewayAddr ? 'Gateway (1)' : `Node ${addr}`,
+            powerMode: 'OFFLINE',
+            lastBeaconMs: 0,
+            lat: null,
+            lng: null,
+            gpsStatus: 'NO FIX',
+            gpsLastFixMs: 0,
+            sats: 0,
+            batPct: null,
+            vbatMv: null,
+            curMa: null,
+            rssi: null,
+            snr: null,
+            sosActive: false,
+            lastSosMs: 0
+          };
+          state.nodes.push(node);
+        }
+        return node;
+      }
+
+      function nowStr() {
+        return new Date().toLocaleTimeString([], { hour12: false });
+      }
+
+      function logConsole(line) {
+        const el = document.getElementById('serialConsole');
+        if (!el) return;
+        el.textContent += `[${nowStr()}] ${line}\n`;
+        if (el.textContent.length > 25000) {
+          el.textContent = el.textContent.slice(-18000);
+        }
+        el.scrollTop = el.scrollHeight;
+      }
+
+      function pushPacket(type, nodeAddr, rssiSnr, details) {
+        state.packets.unshift({
+          ts: nowStr(),
+          type,
+          node: nodeAddr != null ? `N${nodeAddr}` : '--',
+          sig: rssiSnr || '--',
+          details
+        });
+        if (state.packets.length > 250) state.packets.pop();
+        renderPackets();
+      }
+
+      function pushMessage(dir, peer, text, kind = 'TEXT', rssi = null) {
+        state.messages.push({
+          ts: Date.now(),
+          time: nowStr(),
+          dir,
+          peer: String(peer),
+          text,
+          kind,
+          rssi
+        });
+        if (state.messages.length > 300) state.messages.shift();
+        if (dir === 'rx' && state.selectedChat !== 'ALL' && state.selectedChat !== String(peer)) {
+          state.unread[String(peer)] = (state.unread[String(peer)] || 0) + 1;
+        }
+        saveState();
+        renderChat();
+        renderSidebarNodes();
+      }
+
+      // ==================== MAP (WITH BULLETPROOF FALLBACK & RESIZE) ====================
+      function initMap() {
+        const mapEl = document.getElementById('map');
+        const note = document.getElementById('mapStatusNote');
+        if (!mapEl) return;
+
+        if (typeof L === 'undefined') {
+          if (note) note.textContent = 'Leaflet CDN unavailable — switched to Offline Radar';
+          switchMapView('radar');
+          return;
+        }
+
+        if (map) {
+          map.invalidateSize(true);
+          return;
+        }
+
+        map = L.map('map', {
+          zoomControl: false,
+          preferCanvas: true,
+          scrollWheelZoom: true,
+          wheelPxPerZoomLevel: 80
+        }).setView([17.4947, 78.3996], 12);
+        L.control.zoom({ position: 'topright' }).addTo(map);
+        L.control.scale({ position: 'bottomleft', metric: true, imperial: false, maxWidth: 140 }).addTo(map);
+        setTileLayer(document.getElementById('tileSourceSelect')?.value || 'osm');
+
+        markersLayer = L.layerGroup().addTo(map);
+        linesLayer = L.layerGroup().addTo(map);
+        const legend = L.control({ position: 'bottomright' });
+        legend.onAdd = () => {
+          const div = L.DomUtil.create('div', 'node-map-legend');
+          div.innerHTML = '<b>NODE STATUS</b><br><span style="background:#2563eb"></span>Gateway&nbsp;&nbsp;<span style="background:#059669"></span>Active<br><span style="background:#d97706"></span>Standby relay&nbsp;&nbsp;<span style="background:#64748b"></span>Offline<br><span style="background:#dc2626"></span>Emergency SOS';
+          L.DomEvent.disableClickPropagation(div);
+          return div;
+        };
+        legend.addTo(map);
+
+        if (window.ResizeObserver) {
+          new ResizeObserver(() => {
+            if (map && activeTab === 'map' && mapView === 'leaflet') {
+              map.invalidateSize(true);
+            }
+          }).observe(mapEl);
+        }
+
+        setTimeout(() => {
+          if (map) map.invalidateSize(true);
+          renderMapEntities();
+          fitAllMapMarkers();
+        }, 120);
+      }
+
+      function switchMapView(view) {
+        mapView = view;
+        const lw = document.getElementById('leafletWrap');
+        const rw = document.getElementById('radarWrap');
+        const bl = document.getElementById('btnViewLeaflet');
+        const br = document.getElementById('btnViewRadar');
+        if (view === 'leaflet') {
+          lw.classList.remove('hidden');
+          rw.classList.add('hidden');
+          bl.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-900 text-white';
+          br.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200';
+          setTimeout(() => {
+            if (!map) initMap();
+            else map.invalidateSize(true);
+            renderMapEntities();
+          }, 80);
+        } else {
+          lw.classList.add('hidden');
+          rw.classList.remove('hidden');
+          br.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-900 text-white';
+          bl.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200';
+          renderOfflineRadar();
+        }
+      }
+
+      function createNodeIcon(node) {
+        const isGw = node.addr === state.gatewayAddr;
+        const color = node.sosActive
+          ? '#dc2626'
+          : isGw
+            ? '#2563eb'
+            : node.powerMode === 'ACTIVE'
+              ? '#059669'
+              : node.powerMode === 'STANDBY RELAY'
+                ? '#d97706'
+                : '#64748b';
+        const pulse = node.sosActive ? 'pulse-ring' : '';
+        return L.divIcon({
+          className: '',
+          html: `<div class="${pulse}" style="width:28px;height:28px;border-radius:9999px;background:${color};color:#fff;font-weight:700;font-size:11px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);">${node.addr}</div>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+      }
+
+      function fitAllMapMarkers() {
+        if (!map) return;
+        const pts = state.nodes
+          .filter(n => isValidCoord(n.lat, n.lng))
+          .map(n => [n.lat, n.lng]);
+        if (pts.length === 1) {
+          map.setView(pts[0], 16);
+        } else if (pts.length > 1) {
+          map.fitBounds(L.latLngBounds(pts), { padding: [50, 50], maxZoom: 17 });
+        }
+      }
+
+      function renderMapEntities() {
+        renderOfflineRadar();
+        if (!map || !markersLayer || !linesLayer) return;
+        markersLayer.clearLayers();
+        linesLayer.clearLayers();
+
+        const gw = state.nodes.find(n => n.addr === state.gatewayAddr && isValidCoord(n.lat, n.lng));
+        state.nodes.forEach(node => {
+          if (!isValidCoord(node.lat, node.lng)) return;
+          const m = L.marker([node.lat, node.lng], { icon: createNodeIcon(node) });
+          m.bindPopup(`
+            <div style="font-size:12px;line-height:1.4">
+              <strong>${node.name}</strong> (Addr ${node.addr})<br/>
+              Mode: <b>${node.powerMode}</b>${node.sosActive ? ' · <span style="color:#dc2626;font-weight:700">SOS</span>' : ''}<br/>
+              GPS: ${node.lat.toFixed(5)}, ${node.lng.toFixed(5)} (${node.sats || 0} sats)<br/>
+              Battery: ${node.batPct != null ? node.batPct + '%' : '--'} ${node.vbatMv != null ? '(' + node.vbatMv + 'mV)' : ''}<br/>
+              RSSI: ${node.rssi != null ? node.rssi + ' dBm' : '--'}
+            </div>
+          `);
+          m.addTo(markersLayer);
+
+          if (gw && node.addr !== gw.addr) {
+            L.polyline([[gw.lat, gw.lng], [node.lat, node.lng]], {
+              color: node.sosActive ? '#dc2626' : '#64748b',
+              weight: node.sosActive ? 2.5 : 1.5,
+              dashArray: node.powerMode === 'OFFLINE' ? '4 6' : '6 4',
+              opacity: 0.75
+            }).addTo(linesLayer);
+          }
+        });
+      }
+
+      function renderOfflineRadar() {
+        const svg = document.getElementById('radarSvg');
+        if (!svg) return;
+        const gw = state.nodes.find(n => n.addr === state.gatewayAddr && isValidCoord(n.lat, n.lng));
+        const plotted = state.nodes.filter(n => isValidCoord(n.lat, n.lng));
+
+        let html = `
+          <circle cx="0" cy="0" r="220" fill="none" stroke="#1e293b" stroke-width="1.5"/>
+          <circle cx="0" cy="0" r="150" fill="none" stroke="#1e293b" stroke-width="1"/>
+          <circle cx="0" cy="0" r="80" fill="none" stroke="#1e293b" stroke-width="1"/>
+          <line x1="-220" y1="0" x2="220" y2="0" stroke="#1e293b" stroke-width="1"/>
+          <line x1="0" y1="-220" x2="0" y2="220" stroke="#1e293b" stroke-width="1"/>
+          <text x="0" y="-230" text-anchor="middle" fill="#64748b" font-size="11">N</text>
+          <text x="0" y="242" text-anchor="middle" fill="#64748b" font-size="11">S</text>
+          <text x="234" y="4" text-anchor="middle" fill="#64748b" font-size="11">E</text>
+          <text x="-234" y="4" text-anchor="middle" fill="#64748b" font-size="11">W</text>
+        `;
+
+        if (plotted.length === 0) {
+          html += `<text x="0" y="4" text-anchor="middle" fill="#94a3b8" font-size="13">No GPS coordinates yet (use Set GW Loc or wait for BEACON/SOS)</text>`;
+          svg.innerHTML = html;
+          return;
+        }
+
+        const refLat = gw ? gw.lat : plotted[0].lat;
+        const refLng = gw ? gw.lng : plotted[0].lng;
+        const cosLat = Math.cos((refLat * Math.PI) / 180) || 1;
+
+        let maxDist = 0.001;
+        plotted.forEach(n => {
+          const dx = (n.lng - refLng) * cosLat;
+          const dy = n.lat - refLat;
+          const d = Math.hypot(dx, dy);
+          if (d > maxDist) maxDist = d;
+        });
+        const scale = 185 / maxDist;
+
+        plotted.forEach(n => {
+          const x = (n.lng - refLng) * cosLat * scale;
+          const y = -(n.lat - refLat) * scale;
+          const fill = n.sosActive ? '#ef4444' : n.addr === state.gatewayAddr ? '#3b82f6' : n.powerMode === 'ACTIVE' ? '#10b981' : '#64748b';
+          html += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="12" fill="${fill}" stroke="#fff" stroke-width="2"/>`;
+          html += `<text x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">${n.addr}</text>`;
+          html += `<text x="${x.toFixed(1)}" y="${(y - 16).toFixed(1)}" text-anchor="middle" fill="#cbd5e1" font-size="10">${n.powerMode}</text>`;
+        });
+        svg.innerHTML = html;
+      }
+
+      // ==================== RENDERING ====================
+      function renderKPIs() {
+        const onlineCount = state.nodes.filter(n => n.powerMode === 'ACTIVE' || n.powerMode === 'STANDBY RELAY').length;
+        const sosCount = state.nodes.filter(n => n.sosActive).length;
+        document.getElementById('kpiOnline').textContent = onlineCount;
+        document.getElementById('kpiSos').textContent = sosCount;
+        document.getElementById('kpiRx').textContent = state.rxCount;
+        document.getElementById('kpiTx').textContent = state.txCount;
+        document.getElementById('kpiFwd').textContent = state.fwdCount;
+        document.getElementById('kpiSf').textContent = `SF${state.sf}`;
+        document.getElementById('kpiSignal').textContent =
+          `${state.lastRssi != null ? state.lastRssi : '--'} / ${state.lastSnr != null ? state.lastSnr : '--'}`;
+      }
+
+      function renderSosBanner() {
+        const wrap = document.getElementById('sosBannerWrap');
+        const sosNodes = state.nodes.filter(n => n.sosActive);
+        if (!sosNodes.length) {
+          wrap.classList.add('hidden');
+          wrap.innerHTML = '';
+          return;
+        }
+        wrap.classList.remove('hidden');
+        wrap.innerHTML = sosNodes.map(n => `
+          <div class="mb-2 bg-rose-600 text-white rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 shadow-md pulse-ring">
+            <div class="text-sm font-bold">
+              SOS ACTIVE — Node ${n.addr} (${n.name})
+              ${isValidCoord(n.lat, n.lng) ? ` · ${n.lat.toFixed(5)}, ${n.lng.toFixed(5)}` : ' · No GPS fix'}
+              ${n.batPct != null ? ` · Bat ${n.batPct}%` : ''}
+            </div>
+            <div class="flex gap-2">
+              <button onclick="window.__openNodeChat('${n.addr}')" class="px-2.5 py-1 rounded-lg bg-white text-rose-700 text-xs font-bold">Open Chat</button>
+              <button onclick="window.__clearNodeSos('${n.addr}')" class="px-2.5 py-1 rounded-lg bg-rose-900 text-white text-xs font-bold">Clear Banner</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      function modeBadgeClass(mode) {
+        if (mode === 'ACTIVE') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+        if (mode === 'STANDBY RELAY') return 'bg-amber-50 text-amber-800 border-amber-200';
+        return 'bg-slate-100 text-slate-600 border-slate-300';
+      }
+
+      function renderSidebarNodes() {
+        const wrap = document.getElementById('sidebarNodes');
+        const sel = document.getElementById('chatTargetSelect');
+        const pills = document.getElementById('chatPills');
+
+        const sorted = [...state.nodes].sort((a, b) => a.addr - b.addr);
+        if (!sorted.length) {
+          wrap.innerHTML = `<div class="text-xs text-slate-400 p-3 text-center">No nodes heard yet. Connect USB Serial and click STATUS or CONTACTS.</div>`;
+        } else {
+          wrap.innerHTML = sorted.map(n => {
+            const unread = state.unread[String(n.addr)] || 0;
+            const activeSel = state.selectedChat === String(n.addr) ? 'ring-2 ring-blue-500 border-blue-300' : 'border-slate-200';
+            return `
+              <button onclick="window.__openNodeChat('${n.addr}')" class="w-full text-left p-2.5 rounded-lg border ${activeSel} bg-white hover:bg-slate-50 transition">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-xs font-bold text-slate-900">${n.name} <span class="text-slate-400">#${n.addr}</span></span>
+                  <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded border ${modeBadgeClass(n.powerMode)}">${n.powerMode}</span>
+                </div>
+                <div class="flex items-center justify-between mt-1 text-[11px] text-slate-500">
+                  <span>${n.batPct != null ? n.batPct + '%' : '--'} · ${n.rssi != null ? n.rssi + 'dBm' : '--'}</span>
+                  ${unread > 0 ? `<span class="bg-blue-600 text-white text-[10px] font-bold px-1.5 rounded-full">${unread}</span>` : `<span>${n.sats ? n.sats + ' sats' : 'No GPS'}</span>`}
+                </div>
+              </button>
+            `;
+          }).join('');
+        }
+
+        const prev = state.selectedChat;
+        sel.innerHTML = `<option value="ALL">All Messages</option>` +
+          sorted.filter(n => n.addr !== state.gatewayAddr).map(n => `<option value="${n.addr}">Node ${n.addr} (${n.name})</option>`).join('');
+        sel.value = [...sel.options].some(o => o.value === prev) ? prev : 'ALL';
+        state.selectedChat = sel.value;
+
+        pills.innerHTML = sorted.filter(n => n.addr !== state.gatewayAddr).slice(0, 6).map(n => {
+          const unread = state.unread[String(n.addr)] || 0;
+          const active = state.selectedChat === String(n.addr);
+          return `<button onclick="window.__openNodeChat('${n.addr}')" class="px-2 py-0.5 rounded-full text-[11px] font-semibold border ${active ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200'}">N${n.addr}${unread ? ` (${unread})` : ''}</button>`;
+        }).join('');
+      }
+
+      function renderChat() {
+        const box = document.getElementById('chatHistory');
+        const list = state.selectedChat === 'ALL'
+          ? state.messages
+          : state.messages.filter(m => m.peer === state.selectedChat);
+        if (!list.length) {
+          box.innerHTML = `<div class="text-xs text-slate-400 text-center py-10">No messages in this view yet.</div>`;
+          return;
+        }
+        box.innerHTML = list.map(m => {
+          const isTx = m.dir === 'tx';
+          const isSos = m.kind === 'SOS';
+          return `
+            <div class="flex ${isTx ? 'justify-end' : 'justify-start'}">
+              <div class="max-w-[78%] rounded-xl px-3 py-2 text-xs shadow-sm ${
+                isSos ? 'bg-rose-600 text-white' : isTx ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-800'
+              }">
+                <div class="text-[10px] opacity-80 mb-0.5 font-semibold">
+                  ${isTx ? `To N${m.peer}` : `From N${m.peer}`} · ${m.kind} · ${m.time}${m.rssi != null ? ` · ${m.rssi}dBm` : ''}
+                </div>
+                <div class="break-words">${escapeHtml(m.text)}</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+        box.scrollTop = box.scrollHeight;
+      }
+
+      function renderNodesGrid() {
+        const grid = document.getElementById('nodesGrid');
+        const sorted = [...state.nodes].sort((a, b) => a.addr - b.addr);
+        if (!sorted.length) {
+          grid.innerHTML = `<div class="col-span-full bg-white border border-slate-200 rounded-xl p-6 text-center text-xs text-slate-500">No telemetry received yet.</div>`;
+          return;
+        }
+        grid.innerHTML = sorted.map(n => `
+          <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm space-y-2">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="text-sm font-bold text-slate-900">${n.name}</div>
+                <div class="text-[11px] text-slate-500">Address: ${n.addr}</div>
+              </div>
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full border ${modeBadgeClass(n.powerMode)}">${n.powerMode}</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 text-[11px] text-slate-700 bg-slate-50 p-2 rounded-lg border border-slate-100">
+              <div>Battery: <b>${n.batPct != null ? n.batPct + '%' : '--'}</b></div>
+              <div>Voltage: <b>${n.vbatMv != null ? n.vbatMv + ' mV' : '--'}</b></div>
+              <div>Current: <b>${n.curMa != null ? n.curMa + ' mA' : '--'}</b></div>
+              <div>RSSI/SNR: <b>${n.rssi != null ? n.rssi : '--'} / ${n.snr != null ? n.snr : '--'}</b></div>
+              <div class="col-span-2">GPS: <b>${isValidCoord(n.lat, n.lng) ? `${n.lat.toFixed(5)}, ${n.lng.toFixed(5)}` : 'No Fix'}</b> (${n.sats || 0} sats)</div>
+              <div class="col-span-2">Last Seen: <b>${n.lastBeaconMs ? new Date(n.lastBeaconMs).toLocaleTimeString() : 'Never'}</b></div>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      function renderPackets() {
+        const tbody = document.getElementById('pktTableBody');
+        const rows = pktFilter === 'ALL'
+          ? state.packets
+          : state.packets.filter(p => p.type === pktFilter);
+        tbody.innerHTML = rows.map(p => `
+          <tr class="hover:bg-slate-50">
+            <td class="px-3 py-1.5 text-slate-500 whitespace-nowrap">${p.ts}</td>
+            <td class="px-3 py-1.5 font-bold">${p.type}</td>
+            <td class="px-3 py-1.5">${p.node}</td>
+            <td class="px-3 py-1.5 text-slate-600">${p.sig}</td>
+            <td class="px-3 py-1.5 break-all">${escapeHtml(p.details)}</td>
+          </tr>
+        `).join('');
+      }
+
+      function renderContacts() {
+        const wrap = document.getElementById('contactsList');
+        if (!state.contacts.length) {
+          wrap.innerHTML = `<div class="p-4 text-xs text-slate-500 text-center">No contacts synced yet. Click Sync CONTACTS or add one above.</div>`;
+          return;
+        }
+        wrap.innerHTML = state.contacts.map(c => `
+          <div class="p-3 flex items-center justify-between gap-2 text-xs bg-white">
+            <div>
+              <span class="font-bold text-slate-900">${escapeHtml(c.name)}</span>
+              <span class="text-slate-500 ml-1">(#${c.addr})</span>
+              ${c.emerg ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">SOS</span>` : ''}
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-slate-500 mono">lastRxCtr=${c.lastRxCtr ?? 0}</span>
+              <button onclick="window.__sendCmd('RESETCTR ${c.addr}')" class="px-2 py-1 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold">Reset Ctr</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      function escapeHtml(s) {
+        return String(s).replace(/[&<>"']/g, ch => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[ch]));
+      }
+
+      function renderAll() {
+        renderKPIs();
+        renderSosBanner();
+        renderSidebarNodes();
+        renderChat();
+        renderNodesGrid();
+        renderPackets();
+        renderContacts();
+        renderMapEntities();
+      }
+
+      // ==================== SERIAL PARSER ====================
+      function markNodeHeard(addr, mode = null, rssi = null, snr = null) {
+        const node = ensureNode(addr);
+        node.lastBeaconMs = Date.now();
+        if (mode != null) {
+          node.powerMode = mode === 0 ? 'ACTIVE' : mode === 1 ? 'STANDBY RELAY' : 'DEEP SLEEP';
+        } else if (node.powerMode === 'OFFLINE') {
+          node.powerMode = 'ACTIVE';
+        }
+        if (rssi != null && Number.isFinite(rssi)) { node.rssi = rssi; state.lastRssi = rssi; }
+        if (snr != null && Number.isFinite(snr)) { node.snr = snr; state.lastSnr = snr; }
+        return node;
+      }
+
+      function updateNodeLocation(node, lat, lng, sats = 0, fixLabel = null) {
+        if (!isValidCoord(lat, lng)) return;
+        const wasUnplotted = !isValidCoord(node.lat, node.lng);
+        node.lat = lat;
+        node.lng = lng;
+        node.sats = sats;
+        node.gpsLastFixMs = Date.now();
+        node.gpsStatus = fixLabel || (sats > 0 ? 'LIVE FIX' : 'CACHED RTC');
+        renderMapEntities();
+        if (wasUnplotted && map) fitAllMapMarkers();
+      }
+
+      function parseSerialLine(line) {
+        line = line.trim();
+        if (!line) return;
+        logConsole(line);
+
+        let m;
+        if ((m = line.match(/^\[RX\] TEXT from (\d+) \(RSSI=(-?\d+) SNR=(-?[\d.]+)\):\s*(.*)$/))) {
+          const src = Number(m[1]), rssi = Number(m[2]), snr = Number(m[3]), text = m[4];
+          state.rxCount++;
+          markNodeHeard(src, null, rssi, snr);
+          pushPacket('TEXT', src, `${rssi}/${snr}`, text);
+          pushMessage('rx', src, text, 'TEXT', rssi);
+          renderAll();
+          return;
+        }
+        if ((m = line.match(/^\[RX\] CANNED from (\d+) \(RSSI=(-?\d+)\):\s*(.*)$/))) {
+          const src = Number(m[1]), rssi = Number(m[2]), text = m[3];
+          state.rxCount++;
+          markNodeHeard(src, null, rssi, null);
+          pushPacket('CANNED', src, `${rssi}`, text);
+          pushMessage('rx', src, text, 'CANNED', rssi);
+          renderAll();
+          return;
+        }
+        if ((m = line.match(/^\[RX\] !!! SOS from (\d+) lat=(-?[\d.]+) lon=(-?[\d.]+) bat=(\d+)% fix=(\w+) RSSI=(-?\d+)/))) {
+          const src = Number(m[1]), lat = Number(m[2]), lng = Number(m[3]), bat = Number(m[4]), fix = m[5], rssi = Number(m[6]);
+          state.rxCount++;
+          const node = markNodeHeard(src, 0, rssi, null);
+          node.batPct = bat;
+          node.sosActive = true;
+          node.lastSosMs = Date.now();
+          updateNodeLocation(node, lat, lng, node.sats || 0, fix);
+          pushPacket('SOS', src, `${rssi}`, `lat=${lat} lon=${lng} bat=${bat}% fix=${fix}`);
+          pushMessage('rx', src, `SOS ALERT! bat=${bat}% ${isValidCoord(lat, lng) ? `(${lat.toFixed(5)}, ${lng.toFixed(5)})` : '(No GPS)'}`, 'SOS', rssi);
+          renderAll();
+          return;
+        }
+        if ((m = line.match(/^\[RX\] BEACON from (\d+) lat=(-?[\d.]+) lon=(-?[\d.]+) bat=(\d+)% \((\d+)mV (-?\d+)mA\) sats=(\d+) mode=(\d+) RSSI=(-?\d+)/))) {
+          const src = Number(m[1]), lat = Number(m[2]), lng = Number(m[3]), bat = Number(m[4]),
+                mv = Number(m[5]), ma = Number(m[6]), sats = Number(m[7]), mode = Number(m[8]), rssi = Number(m[9]);
+          state.rxCount++;
+          const node = markNodeHeard(src, mode, rssi, null);
+          node.batPct = bat;
+          node.vbatMv = mv;
+          node.curMa = ma;
+          updateNodeLocation(node, lat, lng, sats);
+          pushPacket('BEACON', src, `${rssi}`, `lat=${lat} lon=${lng} bat=${bat}% ${mv}mV ${ma}mA sats=${sats} mode=${mode}`);
+          renderAll();
+          return;
+        }
+        if ((m = line.match(/^\[RX\] ACK from node (\d+) \(ackedMsgId=(\d+) RSSI=(-?\d+) SNR=(-?[\d.]+)\)/))) {
+          const src = Number(m[1]), msgId = m[2], rssi = Number(m[3]), snr = Number(m[4]);
+          markNodeHeard(src, null, rssi, snr);
+          pushPacket('ACK', src, `${rssi}/${snr}`, `ackedMsgId=${msgId}`);
+          renderAll();
+          return;
+        }
+        if ((m = line.match(/^\[RX\] PING from (\d+) \(RSSI=(-?\d+) SNR=(-?[\d.]+)\)/))) {
+          const src = Number(m[1]), rssi = Number(m[2]), snr = Number(m[3]);
+          state.rxCount++;
+          markNodeHeard(src, null, rssi, snr);
+          pushPacket('ACK', src, `${rssi}/${snr}`, 'PING received');
+          pushMessage('rx', src, 'PING received', 'PING', rssi);
+          renderAll();
+          return;
+        }
+        if ((m = line.match(/^\[RELAY\] Scheduled src=(\d+) -> dst=(\d+) msgId=(\d+) ttl=(\d+)/))) {
+          state.fwdCount++;
+          pushPacket('RELAY', m[1], '--', `src=${m[1]} -> dst=${m[2]} msgId=${m[3]} ttl=${m[4]}`);
+          renderKPIs();
+          return;
+        }
+        if ((m = line.match(/^NODE=(\d+) BAT=(\d+)%\((\d+)mV (-?\d+)mA\) GPS=(\d+)\((\d+) sats\) SF=(\d+) RX=(\d+) TX=(\d+) FWD=(\d+) RSSI=(-?\d+) SNR=(-?\d+)/))) {
+          const addr = Number(m[1]);
+          const node = markNodeHeard(addr, 0, Number(m[11]), Number(m[12]));
+          node.batPct = Number(m[2]);
+          node.vbatMv = Number(m[3]);
+          node.curMa = Number(m[4]);
+          node.sats = Number(m[6]);
+          state.sf = Number(m[7]);
+          state.rxCount = Number(m[8]);
+          state.txCount = Number(m[9]);
+          state.fwdCount = Number(m[10]);
+          document.getElementById('sfSelect').value = String(state.sf);
+          saveState();
+          renderAll();
+          return;
+        }
+        if ((m = line.match(/^\[\d+\]\s+(\S+)\s+\((\d+)\)\s+emerg=(\d)\s+lastRxCtr=(\d+)/))) {
+          const name = m[1], addr = Number(m[2]), emerg = m[3] === '1', ctr = Number(m[4]);
+          const existing = state.contacts.find(c => c.addr === addr);
+          if (existing) { existing.name = name; existing.emerg = emerg; existing.lastRxCtr = ctr; }
+          else state.contacts.push({ addr, name, emerg, lastRxCtr: ctr });
+          const node = ensureNode(addr);
+          node.name = name;
+          saveState();
+          renderAll();
+          return;
+        }
+        if ((m = line.match(/^\[CFG\] Added contact (\S+) \((\d+)\) emerg=(\d)/))) {
+          const name = m[1], addr = Number(m[2]), emerg = m[3] === '1';
+          const existing = state.contacts.find(c => c.addr === addr);
+          if (existing) { existing.name = name; existing.emerg = emerg; }
+          else state.contacts.push({ addr, name, emerg, lastRxCtr: 0 });
+          const node = ensureNode(addr);
+          node.name = name;
+          saveState();
+          renderAll();
+          return;
+        }
+        if ((m = line.match(/^\[LoRa\] Spreading Factor set to SF(\d+)/))) {
+          state.sf = Number(m[1]);
+          renderKPIs();
+          return;
+        }
+        pushPacket('RAW', null, '--', line);
+      }
+
+      // ==================== WEB SERIAL ====================
+      async function sendSerialCmd(cmd) {
+        if (!serialWriter) {
+          logConsole(`[LOCAL/DISCONNECTED] Would send: ${cmd}`);
+          return;
+        }
+        try {
+          const data = new TextEncoder().encode(cmd + '\n');
+          await serialWriter.write(data);
+          logConsole(`>> ${cmd}`);
+        } catch (err) {
+          logConsole(`[SERIAL TX ERROR] ${err.message}`);
+        }
+      }
+
+      async function toggleSerial() {
+        if (!('serial' in navigator)) {
+          document.getElementById('noSerialBanner').classList.remove('hidden');
+          return;
+        }
+        if (serialPort) {
+          keepReading = false;
+          try { if (serialReader) await serialReader.cancel(); } catch (e) {}
+          try { if (serialWriter) serialWriter.releaseLock(); } catch (e) {}
+          try { await serialPort.close(); } catch (e) {}
+          serialPort = null; serialWriter = null; serialReader = null;
+          setConnUI(false);
+          return;
+        }
+        try {
+          serialPort = await navigator.serial.requestPort();
+          await serialPort.open({ baudRate: 115200 });
+          serialWriter = serialPort.writable.getWriter();
+          keepReading = true;
+          setConnUI(true);
+          readSerialLoop();
+          setTimeout(() => { sendSerialCmd('STATUS'); }, 300);
+          setTimeout(() => { sendSerialCmd('CONTACTS'); }, 650);
+        } catch (err) {
+          logConsole(`[SERIAL ERROR] ${err.message}`);
+          setConnUI(false);
+        }
+      }
+
+      async function readSerialLoop() {
+        const decoder = new TextDecoder();
+        while (serialPort && serialPort.readable && keepReading) {
+          serialReader = serialPort.readable.getReader();
+          try {
+            while (keepReading) {
+              const { value, done } = await serialReader.read();
+              if (done) break;
+              lineBuffer += decoder.decode(value, { stream: true });
+              const parts = lineBuffer.split(/\r?\n/);
+              lineBuffer = parts.pop() || '';
+              for (const p of parts) parseSerialLine(p);
+            }
+          } catch (err) {
+            logConsole(`[SERIAL READ ERROR] ${err.message}`);
+          } finally {
+            serialReader.releaseLock();
+          }
+        }
+      }
+
+      function setConnUI(connected) {
+        const dot = document.getElementById('connDot');
+        const txt = document.getElementById('connText');
+        const btn = document.getElementById('btnConnectSerial');
+        if (connected) {
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+          txt.textContent = 'Connected (115200)';
+          btn.textContent = 'Disconnect';
+          btn.className = 'px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition';
+        } else {
+          dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+          txt.textContent = 'Disconnected';
+          btn.textContent = 'Connect USB Serial (115200)';
+          btn.className = 'px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition';
+        }
+      }
+
+      // ==================== GLOBAL HELPERS ====================
+      window.__openNodeChat = (addr) => {
+        state.selectedChat = String(addr);
+        state.unread[String(addr)] = 0;
+        switchTab('overview');
+        renderSidebarNodes();
+        renderChat();
+      };
+      window.__clearNodeSos = (addr) => {
+        const n = state.nodes.find(x => String(x.addr) === String(addr));
+        if (n) n.sosActive = false;
+        saveState();
+        renderAll();
+      };
+      window.__sendCmd = (cmd) => sendSerialCmd(cmd);
+
+      function switchTab(tab) {
+        activeTab = tab;
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('hidden', p.id !== `tab-${tab}`));
+        if (tab === 'map') {
+          setTimeout(() => {
+            if (!map && mapView === 'leaflet') initMap();
+            else if (map && mapView === 'leaflet') { map.invalidateSize(true); renderMapEntities(); }
+            else renderOfflineRadar();
+          }, 80);
+        }
+      }
+
+      // ==================== EVENTS ====================
+      document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+      document.getElementById('btnConnectSerial').addEventListener('click', toggleSerial);
+      document.getElementById('btnRefreshStatus').addEventListener('click', () => sendSerialCmd('STATUS'));
+      document.getElementById('btnRefreshContacts').addEventListener('click', () => { state.contacts = []; sendSerialCmd('CONTACTS'); });
+      document.getElementById('btnClearData').addEventListener('click', () => {
+        if (!confirm('Clear cached nodes, messages, and packets from this browser?')) return;
+        localStorage.removeItem(STORAGE_KEY);
+        state = { gatewayAddr: 1, sf: 9, rxCount: 0, txCount: 0, fwdCount: 0, lastRssi: null, lastSnr: null, selectedChat: 'ALL', nodes: [], messages: [], packets: [], contacts: [], unread: {} };
+        renderAll();
+      });
+
+      document.getElementById('offlineTimeoutSelect').addEventListener('change', e => {
+        NODE_OFFLINE_MS = Number(e.target.value) || 360000;
+      });
+
+      document.getElementById('chatTargetSelect').addEventListener('change', e => {
+        state.selectedChat = e.target.value;
+        state.unread[state.selectedChat] = 0;
+        renderSidebarNodes();
+        renderChat();
+      });
+
+      document.getElementById('btnSendMsg').addEventListener('click', () => {
+        const input = document.getElementById('msgInput');
+        const body = input.value.trim();
+        if (!body) return;
+        const dst = state.selectedChat !== 'ALL' ? state.selectedChat : (state.nodes.find(n => n.addr !== state.gatewayAddr)?.addr || '');
+        if (!dst) { alert('Select a destination node first.'); return; }
+        sendSerialCmd(`MSG ${dst} ${body}`);
+        state.txCount++;
+        pushMessage('tx', dst, body, 'TEXT');
+        input.value = '';
+        renderKPIs();
+      });
+      document.getElementById('msgInput').addEventListener('keydown', e => {
+        if (e.key === 'Enter') document.getElementById('btnSendMsg').click();
+      });
+
+      document.querySelectorAll('.canned-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = Number(btn.dataset.canned);
+          const dst = state.selectedChat !== 'ALL' ? state.selectedChat : (state.nodes.find(n => n.addr !== state.gatewayAddr)?.addr || '');
+          if (!dst) { alert('Select a destination node first.'); return; }
+          sendSerialCmd(`CANNED ${dst} ${cid}`);
+          state.txCount++;
+          pushMessage('tx', dst, CANNED_TEXT[cid], 'CANNED');
+          renderKPIs();
+        });
+      });
+
+      document.getElementById('btnPingSelected').addEventListener('click', () => {
+        const dst = state.selectedChat !== 'ALL' ? state.selectedChat : '';
+        if (!dst) { alert('Select a node first.'); return; }
+        sendSerialCmd(`PING ${dst}`);
+        pushMessage('tx', dst, 'PING', 'PING');
+      });
+      document.getElementById('btnResetCtrSelected').addEventListener('click', () => {
+        const dst = state.selectedChat !== 'ALL' ? state.selectedChat : '';
+        if (!dst) { alert('Select a node first.'); return; }
+        sendSerialCmd(`RESETCTR ${dst}`);
+      });
+      document.getElementById('btnSendSos').addEventListener('click', () => sendSerialCmd('SOS'));
+      document.getElementById('btnSendStop').addEventListener('click', () => sendSerialCmd('STOP'));
+
+      document.getElementById('btnViewLeaflet').addEventListener('click', () => switchMapView('leaflet'));
+      document.getElementById('btnViewRadar').addEventListener('click', () => switchMapView('radar'));
+      document.getElementById('btnFitMap').addEventListener('click', () => fitAllMapMarkers());
+      document.getElementById('tileSourceSelect').addEventListener('change', e => setTileLayer(e.target.value));
+      document.getElementById('btnLocateMe').addEventListener('click', () => {
+        const note = document.getElementById('mapStatusNote');
+        if (!navigator.geolocation) { if (note) note.textContent = 'Browser location is not supported'; return; }
+        if (note) note.textContent = 'Requesting your location…';
+        navigator.geolocation.getCurrentPosition(pos => {
+          const lat = pos.coords.latitude, lng = pos.coords.longitude;
+          if (!map) initMap();
+          map.setView([lat, lng], 16);
+          if (window.myLocationLayer) map.removeLayer(window.myLocationLayer);
+          window.myLocationLayer = L.layerGroup([
+            L.circle([lat, lng], { radius: Math.max(pos.coords.accuracy || 30, 20), color: '#0d9488', weight: 2, fillColor: '#2dd4bf', fillOpacity: .13 }),
+            L.circleMarker([lat, lng], { radius: 7, color: '#fff', weight: 3, fillColor: '#0d9488', fillOpacity: 1 }).bindPopup(`<b>Your device location</b><br>Accuracy: ±${Math.round(pos.coords.accuracy)} m`)
+          ]).addTo(map);
+          if (note) note.textContent = `Your location · ±${Math.round(pos.coords.accuracy)} m`;
+        }, err => { if (note) note.textContent = `Location unavailable: ${err.message}`; }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 });
+      });
+      document.getElementById('btnMapFullscreen').addEventListener('click', async () => {
+        const wrap = document.getElementById('leafletWrap');
+        try {
+          if (!document.fullscreenElement) await wrap.requestFullscreen();
+          else await document.exitFullscreen();
+          setTimeout(() => { if (map) map.invalidateSize(true); }, 180);
+        } catch (err) { const note = document.getElementById('mapStatusNote'); if (note) note.textContent = 'Fullscreen is not available in this browser'; }
+      });
+      document.addEventListener('fullscreenchange', () => setTimeout(() => { if (map) map.invalidateSize(true); }, 150));
+
+      document.querySelectorAll('.pkt-filter').forEach(btn => {
+        btn.addEventListener('click', () => {
+          pktFilter = btn.dataset.filter;
+          document.querySelectorAll('.pkt-filter').forEach(b => {
+            b.className = b === btn
+              ? 'pkt-filter px-2 py-1 rounded-md text-[11px] font-semibold bg-slate-900 text-white'
+              : 'pkt-filter px-2 py-1 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700';
+          });
+          renderPackets();
+        });
+      });
+
+      document.getElementById('addContactForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const addr = document.getElementById('cAddr').value.trim();
+        const name = document.getElementById('cName').value.trim().replace(/\s+/g, '');
+        const pass = document.getElementById('cPass').value.trim();
+        const emerg = document.getElementById('cEmerg').value;
+        sendSerialCmd(`ADDCONTACT ${addr} ${name} ${pass} ${emerg}`);
+        document.getElementById('cPass').value = '';
+      });
+
+      document.querySelectorAll('.cmd-btn').forEach(b => b.addEventListener('click', () => sendSerialCmd(b.dataset.cmd)));
+      document.getElementById('btnSetSf').addEventListener('click', () => sendSerialCmd(`SF ${document.getElementById('sfSelect').value}`));
+      document.getElementById('btnSendRaw').addEventListener('click', () => {
+        const inp = document.getElementById('rawCmdInput');
+        if (inp.value.trim()) { sendSerialCmd(inp.value.trim()); inp.value = ''; }
+      });
+
+      // Gateway Location Modal
+      const gwModal = document.getElementById('gwModal');
+      document.getElementById('btnSetGw').addEventListener('click', () => {
+        const gw = state.nodes.find(n => n.addr === state.gatewayAddr);
+        if (gw && isValidCoord(gw.lat, gw.lng)) {
+          document.getElementById('gwLatInput').value = gw.lat;
+          document.getElementById('gwLngInput').value = gw.lng;
+        }
+        gwModal.classList.remove('hidden');
+      });
+      document.getElementById('btnCancelGw').addEventListener('click', () => gwModal.classList.add('hidden'));
+      document.getElementById('btnUseBrowserGeo').addEventListener('click', () => {
+        if (!navigator.geolocation) { alert('Geolocation not supported.'); return; }
+        navigator.geolocation.getCurrentPosition(pos => {
+          document.getElementById('gwLatInput').value = pos.coords.latitude.toFixed(6);
+          document.getElementById('gwLngInput').value = pos.coords.longitude.toFixed(6);
+        }, err => alert('GPS error: ' + err.message));
+      });
+      document.getElementById('btnSaveGw').addEventListener('click', () => {
+        const lat = Number(document.getElementById('gwLatInput').value);
+        const lng = Number(document.getElementById('gwLngInput').value);
+        if (!isValidCoord(lat, lng)) { alert('Enter valid latitude and longitude.'); return; }
+        const gw = ensureNode(state.gatewayAddr);
+        gw.name = 'Gateway (1)';
+        updateNodeLocation(gw, lat, lng, 0, 'MANUAL');
+        saveState();
+        gwModal.classList.add('hidden');
+        renderAll();
+        if (map) fitAllMapMarkers();
+      });
+
+      // ==================== 1-SECOND HOUSEKEEPING (OFFLINE TIMEOUT) ====================
+      setInterval(() => {
+        const now = Date.now();
+        let changed = false;
+        state.nodes.forEach(node => {
+          if (node.powerMode !== 'OFFLINE' && node.powerMode !== 'DEEP SLEEP') {
+            if (!node.lastBeaconMs || (now - node.lastBeaconMs > NODE_OFFLINE_MS)) {
+              node.powerMode = 'OFFLINE';
+              changed = true;
+            }
+          }
+        });
+        if (changed) {
+          saveState();
+          renderKPIs();
+          renderSidebarNodes();
+          renderNodesGrid();
+          renderMapEntities();
+        }
+      }, 1000);
+
+      // ==================== BOOT ====================
+      if (!('serial' in navigator)) {
+        document.getElementById('noSerialBanner').classList.remove('hidden');
+      }
+      loadState();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
